@@ -12,7 +12,7 @@ Sniffer的功能包括网络数据包的抓取、过滤和分析展示三个部�
 
 ## Kernel Hacking实现方式
 
-![](http://www.z4a.net/image/gk3ph)
+![network-structure.png](http://www.z4a.net/images/2016/09/16/network-structure.png)
 
 上图是Linux操作系统内核inet子系统的架构示意图。inet子系统是Linux对于TCP/IP协议栈的一种实现。在子系统中，接收数据包的走向是从下往上传递的。发送与之相反。在不同层次的模块中，我们可以获取对应层次的数据包中的数据。但实际上，因为下层模块中的数据包是上层数据包的超集，所以我们只要尽可能在较低的层次获取数据包如，就可以获得一个数据包所有的信息（以太网帧头、网络层帧头、传输层帧头、应用数据载荷）。同时需要注意的是，层次并不是越低越好，例如：如果实现在图中的Driver（驱动）层，那么我们就需要对不同硬件的不同驱动进行对应修改。
 
@@ -50,7 +50,7 @@ https://github.com/tianxianbaobao/shaniffer
 
 ## 数据包抓取、分析功能的实现
 
-![](http://www.z4a.net/image/gkZm2)
+![shapture.png](http://www.z4a.net/images/2016/09/16/shapture.png)
 
 整个shaniffer的工作流程如图中[A]所示。整个程序为一个循环，不断接收数据包，并针对数据包类型做出不同的输出处理。
 
@@ -94,7 +94,8 @@ Qt的图形界面基础是QWidget，Qt中所有组件如标签，GUI，工具，
 
 既然功能复杂，效果酷炫，体积巨大的wireshark已经存在，那么我们的设计方针就是轻量级，界面清爽，体积小巧，用最少的GUI元素来实现一个抓包工具的核心内容:1 选择适配器，2 包过滤器，3 数据包的详略显示。那么只需要3组对应的GUI组件就能完成其核心功能。利用Qt designer快速设计一个界面如下：
 
-![](http://www.z4a.net/image/gka1G)
+![Screenshotfrom2016-06-1419-57-46.png](http://www.z4a.net/images/2016/09/16/Screenshotfrom2016-06-1419-57-46.png)
+
 
 其用到的GUI组件从左到右，从上到下依次是，LineEdit，Button，LineEdit，Button，TableWidget，TextBrowser。
 
@@ -110,7 +111,7 @@ Qt的图形界面基础是QWidget，Qt中所有组件如标签，GUI，工具，
 
 另外，Core thread将捕获的数据包同样以Singal的方式不断的发送到GUI treading中保存起来，数据包以"摘要-内容"的形式存放在内存中，默认只在TableWidget中显示摘要，被点击后在TextBrowser中显示具体内容，以上操作如下所示：
 
-![](http://www.z4a.net/image/gkDbI)
+![Screenshotfrom2016-06-1420-21-57.png](http://www.z4a.net/images/2016/09/16/Screenshotfrom2016-06-1420-21-57.png)
 
 # 局限性
 
