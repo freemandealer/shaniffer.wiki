@@ -1,17 +1,20 @@
 # 设计思路
-     Sniffer的功能包括网络数据包的抓取、过滤和分析展示三个部分。
+     
+Sniffer的功能包括网络数据包的抓取、过滤和分析展示三个部分。
 
-     抓取是指（尽可能多地）获得网络上传输的数据包，这是Sniffer工作的基础。正常情况下，网络接口卡硬件（以下简称网卡）会处理本机发送以及发往本机的数据包。如果将网卡配置为混杂模式，我们可以获得经过本机但非发往本机的数据包，从而获得网络上更多的信息。不管网卡是不是工作在混杂模式，这个处理过程对普通用户是透明的。而我们希望通过Sniffer将这一过程尽可能详细地报告给普通用户。
+抓取是指（尽可能多地）获得网络上传输的数据包，这是Sniffer工作的基础。正常情况下，网络接口卡硬件（以下简称网卡）会处理本机发送以及发往本机的数据包。如果将网卡配置为混杂模式，我们可以获得经过本机但非发往本机的数据包，从而获得网络上更多的信息。不管网卡是不是工作在混杂模式，这个处理过程对普通用户是透明的。而我们希望通过Sniffer将这一过程尽可能详细地报告给普通用户。
 
-     由于单位时间内捕获的网络数据包可能非常多，Sniffer常常会设置一个功能对数据包进行过滤，从而让用户容易观察到自己感兴趣的数据包。例如，用户可以设置协议过滤器，只观察TCP协议的数据包；又或是设置地址过滤器，只观察特定主机发送的数据包。
+由于单位时间内捕获的网络数据包可能非常多，Sniffer常常会设置一个功能对数据包进行过滤，从而让用户容易观察到自己感兴趣的数据包。例如，用户可以设置协议过滤器，只观察TCP协议的数据包；又或是设置地址过滤器，只观察特定主机发送的数据包。
 
-     分析展示是在完成上述工作之后，将捕获到的数据包和一些统计信息展示给Sniffer用户。数据包本身是二进制数据，可读性差。将其转换为结构化、人性化、用户友好的表现形式是非常重要的一个环节。
+分析展示是在完成上述工作之后，将捕获到的数据包和一些统计信息展示给Sniffer用户。数据包本身是二进制数据，可读性差。将其转换为结构化、人性化、用户友好的表现形式是非常重要的一个环节。
 
 # 数据包抓取的三种不同实现方式：
 
 ## Kernel Hacking实现方式
 
-     上图是Linux操作系统内核inet子系统的架构示意图。inet子系统是Linux对于TCP/IP协议栈的一种实现。在子系统中，接收数据包的走向是从下往上传递的。发送与之相反。在不同层次的模块中，我们可以获取对应层次的数据包中的数据。但实际上，因为下层模块中的数据包是上层数据包的超集，所以我们只要尽可能在较低的层次获取数据包如，就可以获得一个数据包所有的信息（以太网帧头、网络层帧头、传输层帧头、应用数据载荷）。同时需要注意的是，层次并不是越低越好，例如：如果实现在图中的Driver（驱动）层，那么我们就需要对不同硬件的不同驱动进行对应修改。
+![](http://www.z4a.net/image/gk3ph)
+
+上图是Linux操作系统内核inet子系统的架构示意图。inet子系统是Linux对于TCP/IP协议栈的一种实现。在子系统中，接收数据包的走向是从下往上传递的。发送与之相反。在不同层次的模块中，我们可以获取对应层次的数据包中的数据。但实际上，因为下层模块中的数据包是上层数据包的超集，所以我们只要尽可能在较低的层次获取数据包如，就可以获得一个数据包所有的信息（以太网帧头、网络层帧头、传输层帧头、应用数据载荷）。同时需要注意的是，层次并不是越低越好，例如：如果实现在图中的Driver（驱动）层，那么我们就需要对不同硬件的不同驱动进行对应修改。
 
      通过kernel hacking的方式获取数据包，可以保证抓包的通用性。因为操作系统对于网络有完整的访问权限，只要抓取的层次选择正确，就可以查看任意层次任意协议的数据包，甚至修改其中的数据。这些操作对用户层都是透明的。此外，kernel hacking方式抓包的思路十分简单。因为所有的数据包都暂存在一个缓冲区内，只要把这个缓冲区读取出来并进行类型转换，就可以方便抓取和分析数据包内容。
 
@@ -47,6 +50,8 @@ https://github.com/tianxianbaobao/shaniffer
 
 ## 数据包抓取、分析功能的实现
 
+![](http://www.z4a.net/image/gkZm2)
+
 整个shaniffer的工作流程如图中[A]所示。整个程序为一个循环，不断接收数据包，并针对数据包类型做出不同的输出处理。
 
 shaniffer会在三个地方对数据包的类型进行判断，这三个地方分别对应网络层、传输层和应用层。图中B显示了网络层协议的甄别和传输层协议的甄别。在以太网头部中包含了一个域，通过不同的数字区别网络层协议类型。shaniffer目前支持ARP和IP两种网络层协议。观察TCP/IP的细腰结构，我们知道很多传输层协议都是建立在IP层之上的。IP头部也包含一个域来区分上层传输层的协议类型。shaniffer目前支持的传输层协议包括TCP、UDP、ICMP、IGMP和OSPF。
@@ -80,21 +85,32 @@ ARP包是一个非IP协议包，所以我们在ProcessPacket的函数中进行�
 ## 展示功能的实现
 
 **Qt介绍**
-     Qt是Trolltech公司于1991年开发的一个一个跨平台的C++应用程序开发框架，广泛用于开发GUI。而且是自由开源的软件，在GNU(LGPL)条款下发布，支持广泛的编译器。使用Qt开发的软件，相同的代码可以在任何支持的平台上编译及运行，会自动依平台的不同，表现平台特有的图形界面风格。
-     Qt的图形界面基础是QWidget，Qt中所有组件如标签，GUI，工具，按钮都派生自QWidget，而QWidget本身是QObject的子类。QWidget负责接受鼠标，键盘，和来自窗口系统的其他事件，并描绘自身在屏幕上。每一个GUI组件都是一个widget，widget还可以作为容器，把其他的widget包含在内。Qt利用信号和槽(signals/slots)机制进行图形界面的异步通信，和传统的callback方式不同，当时间发生时，对象发送一个signal，然后该signal将被指定的slot捕获，而且传递的参数必须类型一致，这比callback调用形式更加安全，耦合性更低。
+
+Qt是Trolltech公司于1991年开发的一个一个跨平台的C++应用程序开发框架，广泛用于开发GUI。而且是自由开源的软件，在GNU(LGPL)条款下发布，支持广泛的编译器。使用Qt开发的软件，相同的代码可以在任何支持的平台上编译及运行，会自动依平台的不同，表现平台特有的图形界面风格。
+
+Qt的图形界面基础是QWidget，Qt中所有组件如标签，GUI，工具，按钮都派生自QWidget，而QWidget本身是QObject的子类。QWidget负责接受鼠标，键盘，和来自窗口系统的其他事件，并描绘自身在屏幕上。每一个GUI组件都是一个widget，widget还可以作为容器，把其他的widget包含在内。Qt利用信号和槽(signals/slots)机制进行图形界面的异步通信，和传统的callback方式不同，当时间发生时，对象发送一个signal，然后该signal将被指定的slot捕获，而且传递的参数必须类型一致，这比callback调用形式更加安全，耦合性更低。
 
 **设计**
-     既然功能复杂，效果酷炫，体积巨大的wireshark已经存在，那么我们的设计方针就是轻量级，界面清爽，体积小巧，用最少的GUI元素来实现一个抓包工具的核心内容:1 选择适配器，2 包过滤器，3 数据包的详略显示。那么只需要3组对应的GUI组件就能完成其核心功能。利用Qt designer快速设计一个界面如下：
 
+既然功能复杂，效果酷炫，体积巨大的wireshark已经存在，那么我们的设计方针就是轻量级，界面清爽，体积小巧，用最少的GUI元素来实现一个抓包工具的核心内容:1 选择适配器，2 包过滤器，3 数据包的详略显示。那么只需要3组对应的GUI组件就能完成其核心功能。利用Qt designer快速设计一个界面如下：
 
-    其用到的GUI组件从左到右，从上到下依次是，LineEdit，Button，LineEdit，Button，TableWidget，TextBrowser。
+![](http://www.z4a.net/image/gka1G)
+
+其用到的GUI组件从左到右，从上到下依次是，LineEdit，Button，LineEdit，Button，TableWidget，TextBrowser。
 
 **实现**
-     接下来把这个GUI的壳和原来的核心(Core)连接起来，为了同时运行包捕获任务，以及响应用户操作的任务，需要利用pthread来实现并发。用户一共允许有3个操作:1 点击 on(off) 按钮， 2 点击filter按钮，3 点击一个被捕获的包以获得详细信息。
-     1 点击on(off)按钮, 将程序运行状态取反，并根据运行状态改变按钮文本(on->off;off->on)，将按钮左边相邻的LineEdit的内容取出，以signal的形式发送给Core线程，Core线程的Slot捕获到该Signal之后，若当前Core线程没有开启，就开启一个包捕获thread监听指定的适配器，否则结束当前正在运行的包捕获线程
-    2 点击filter按钮，将该按钮的左边取出，左边的过滤规则按照等式形式编写，不同的条件用 '|' 隔开，比如src_ip=xx.xx.xx.xx | proto=udp，这将只显示源IP为xx.xx.xx.xx且协议类型为UDP的数据包。同样点击按钮会发出一个signal，被捕获后执行过滤函数。
-    3 点击在TableWidget中显示的一个被捕获的包，将获取它的编号，然后将该包的详细内容显示在最下方的TextBrowser。这同样会产生一个Signal，然后被相应的Slot捕获执行。
-    另外，Core thread将捕获的数据包同样以Singal的方式不断的发送到GUI treading中保存起来，数据包以"摘要-内容"的形式存放在内存中，默认只在TableWidget中显示摘要，被点击后在TextBrowser中显示具体内容，以上操作如下所示：
+
+接下来把这个GUI的壳和原来的核心(Core)连接起来，为了同时运行包捕获任务，以及响应用户操作的任务，需要利用pthread来实现并发。用户一共允许有3个操作:1 点击 on(off) 按钮， 2 点击filter按钮，3 点击一个被捕获的包以获得详细信息。
+
+1 点击on(off)按钮, 将程序运行状态取反，并根据运行状态改变按钮文本(on->off;off->on)，将按钮左边相邻的LineEdit的内容取出，以signal的形式发送给Core线程，Core线程的Slot捕获到该Signal之后，若当前Core线程没有开启，就开启一个包捕获thread监听指定的适配器，否则结束当前正在运行的包捕获线程
+
+2 点击filter按钮，将该按钮的左边取出，左边的过滤规则按照等式形式编写，不同的条件用 '|' 隔开，比如src_ip=xx.xx.xx.xx | proto=udp，这将只显示源IP为xx.xx.xx.xx且协议类型为UDP的数据包。同样点击按钮会发出一个signal，被捕获后执行过滤函数。
+
+3 点击在TableWidget中显示的一个被捕获的包，将获取它的编号，然后将该包的详细内容显示在最下方的TextBrowser。这同样会产生一个Signal，然后被相应的Slot捕获执行。
+
+另外，Core thread将捕获的数据包同样以Singal的方式不断的发送到GUI treading中保存起来，数据包以"摘要-内容"的形式存放在内存中，默认只在TableWidget中显示摘要，被点击后在TextBrowser中显示具体内容，以上操作如下所示：
+
+![](http://www.z4a.net/image/gkDbI)
 
 # 局限性
 
@@ -126,3 +142,30 @@ shapture wlan0 # 仅捕获无线接口wlan0上的包
     shailter dstmac FF-FF-FF-FF-FF-FF # 过滤出目的MAC地址为FF-FF-FF-FF-FF-FF的数据包
     FF-FF-FF-FF-FF-FF
     shailter raw "secret" # 过滤出包含字符串“secret”的数据包
+
+# 设计实现参考
+
+WITHOUT libpcap
+http://www.binarytides.com/packet-sniffer-code-c-linux/
+WITH/WITHOUT libpcap
+https://www.quora.com/How-do-we-implement-a-network-packet-sniffer
+[1]WITH http://www.tcpdump.org/pcap.htm
+sample code http://www.tcpdump.org/sniffex.c
+WITH http://yuba.stanford.edu/~casado/pcap/section1.html detailed)
+WITH http://opensourceforu.efytimes.com/2011/02/capturing-packets-c-program-libpcap/ (detailed)
+WITHOUT http://opensourceforu.efytimes.com/2015/03/a-guide-to-using-raw-sockets/  (raw socket)
+libpcap source
+https://github.com/the-tcpdump-group/libpcap
+why PF_PACKET can work?
+http://stackoverflow.com/questions/26212014/create-a-layer-2-ethernet-socket-with-boost-asio-raw-socket-in-c
+http://www.microhowto.info/howto/send_an_arbitrary_ethernet_frame_using_an_af_packet_socket_in_c.html
+and more ..
+
+Qt 介绍
+https://zh.wikipedia.org/wiki/Qt
+
+Wireshark使用参考
+
+BPF https://en.wikipedia.org/wiki/Berkeley_Packet_Filter
+http://blog.jobbole.com/70907/
+wireshark文档 https://www.wireshark.org/docs/wsug_html/
